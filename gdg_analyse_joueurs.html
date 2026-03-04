@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guilde Bernard — Analyse Joueurs</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #04080f;
+    --card: #080f1c;
+    --card2: #0c1525;
+    --border: #0e2040;
+    --blue: #38bdf8;
+    --purp: #a78bfa;
+    --green: #4ade80;
+    --red: #f87171;
+    --yellow: #facc15;
+    --orange: #fb923c;
+    --gray: #475569;
+    --light: #94a3b8;
+    --white: #e2e8f0;
+    --font-display: 'Rajdhani', sans-serif;
+    --font-mono: 'Share Tech Mono', monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: var(--font-display);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Scanline overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px);
+  }
+
+  /* ── Grid bg ── */
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px; position: relative; z-index: 1; }
+
+  /* ── HEADER ── */
+  header {
+    padding: 48px 0 32px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  .header-glow {
+    position: absolute; top: -60px; left: 50%; transform: translateX(-50%);
+    width: 600px; height: 200px;
+    background: radial-gradient(ellipse, rgba(56,189,248,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .guild-tag {
+    font-family: var(--font-mono);
+    color: var(--blue); font-size: 11px; letter-spacing: 0.35em;
+    text-transform: uppercase; margin-bottom: 8px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .guild-tag::before, .guild-tag::after {
+    content: ''; flex: none; display: inline-block;
+    width: 30px; height: 1px; background: var(--blue); opacity: 0.5;
+  }
+  h1 {
+    font-family: var(--font-display); font-size: clamp(32px,5vw,56px);
+    font-weight: 700; letter-spacing: -0.01em; line-height: 1;
+    color: var(--white);
+  }
+  h1 span { color: var(--blue); }
+  .subtitle { color: var(--gray); font-family: var(--font-mono); font-size: 12px; margin-top: 10px; }
+
+  /* ── PILLS ── */
+  .pills { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0; }
+  .pill {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card); border-radius: 20px; padding: 7px 16px;
+    border: 1px solid; font-family: var(--font-mono); font-size: 11px;
+    animation: fadeUp 0.5s ease both;
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .pill .count { font-size: 15px; font-weight: 700; font-family: var(--font-display); }
+
+  /* ── TABS ── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 28px; background: var(--card); border-radius: 12px; padding: 4px; width: fit-content; border: 1px solid var(--border); }
+  .tab {
+    font-family: var(--font-display); font-weight: 600; font-size: 14px;
+    padding: 9px 20px; border-radius: 9px; border: none;
+    background: transparent; color: var(--gray); cursor: pointer;
+    transition: all 0.2s; letter-spacing: 0.03em;
+  }
+  .tab.active { background: linear-gradient(135deg,#0f2d55,#0c1d3a); color: var(--blue); border: 1px solid #1e4a7a; }
+  .tab:hover:not(.active) { color: var(--light); }
+
+  /* ── SECTIONS ── */
+  .section { display: none; animation: fadeUp 0.35s ease; }
+  .section.active { display: block; }
+
+  /* ── STAT CARDS ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap: 14px; margin-bottom: 28px; }
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px 20px; position: relative; overflow: hidden;
+  }
+  .stat-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  }
+  .stat-card.blue::before { background: linear-gradient(90deg, var(--blue), transparent); }
+  .stat-card.purp::before { background: linear-gradient(90deg, var(--purp), transparent); }
+  .stat-card.green::before { background: linear-gradient(90deg, var(--green), transparent); }
+  .stat-card.orange::before { background: linear-gradient(90deg, var(--orange), transparent); }
+  .stat-label { font-family: var(--font-mono); font-size: 9px; color: var(--gray); letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 6px; }
+  .stat-value { font-size: 26px; font-weight: 700; line-height: 1; }
+  .stat-value.blue { color: var(--blue); }
+  .stat-value.purp { color: var(--purp); }
+  .stat-value.green { color: var(--green); }
+  .stat-value.orange { color: var(--orange); }
+  .stat-sub { font-family: var(--font-mono); font-size: 10px; color: var(--gray); margin-top: 4px; }
+
+  /* ── CHART CARD ── */
+  .chart-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 24px; margin-bottom: 24px; position: relative;
+  }
+  .chart-title { font-size: 14px; font-weight: 600; color: var(--light); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 18px; }
+
+  /* ── TOP PLAYERS ── */
+  .top-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  @media(max-width:640px) { .top-grid { grid-template-columns: 1fr; } }
+  .top-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .top-card-title { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 16px; }
+  .top-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .top-rank { font-weight: 700; font-size: 16px; width: 20px; flex-shrink: 0; }
+  .top-info { flex: 1; min-width: 0; }
+  .top-name { font-size: 13px; color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-wrap { height: 4px; background: #0e2040; border-radius: 2px; margin-top: 4px; }
+  .bar-fill { height: 4px; border-radius: 2px; transition: width 0.8s ease; }
+  .top-val { font-family: var(--font-mono); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+
+  /* ── PRESENCE GRID ── */
+  .presence-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px,1fr)); gap: 12px; }
+  .presence-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; position: relative; overflow: hidden; cursor: default;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .presence-card:hover { transform: translateY(-2px); }
+  .presence-bg { position: absolute; inset: 0; opacity: 0.04; border-radius: 12px; pointer-events: none; }
+  .pc-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+  .pc-name { font-size: 13px; font-weight: 700; line-height: 1.3; flex: 1; }
+  .badge { font-family: var(--font-mono); font-size: 9px; padding: 3px 8px; border-radius: 5px; border: 1px solid; flex-shrink: 0; margin-left: 8px; }
+  .pc-bars { display: flex; gap: 3px; margin-bottom: 8px; }
+  .pc-bar { flex: 1; height: 6px; border-radius: 2px; transition: background 0.3s; }
+  .pc-footer { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; }
+
+  /* ── TABLE ── */
+  .sort-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  .sort-label { font-family: var(--font-mono); font-size: 10px; color: var(--gray); }
+  .sort-btn {
+    font-family: var(--font-mono); font-size: 10px; padding: 5px 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--gray); cursor: pointer; transition: all 0.15s;
+  }
+  .sort-btn.active { border-color: var(--blue); color: var(--blue); background: #0a1e35; }
+  .sort-btn:hover:not(.active) { color: var(--light); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 580px; }
+  thead tr { border-bottom: 1px solid var(--border); }
+  th { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.15em; color: var(--gray); text-transform: uppercase; padding: 8px 10px; text-align: center; font-weight: normal; }
+  th:first-child { text-align: left; }
+  tbody tr { border-bottom: 1px solid #080f1c; transition: background 0.1s; }
+  tbody tr:hover { background: #0c1525; }
+  td { padding: 9px 10px; text-align: center; }
+  td:first-child { text-align: left; font-weight: 600; font-size: 13px; }
+  .td-mono { font-family: var(--font-mono); }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .animate { animation: fadeUp 0.45s ease both; }
+
+  /* ── FOOTER ── */
+  footer { margin: 48px 0 24px; text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--gray); border-top: 1px solid var(--border); padding-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-glow"></div>
+    <div class="guild-tag">Rapport de guilde</div>
+    <h1>Guilde <span>Bernard</span></h1>
+    <div class="subtitle">32 joueurs · 14 parties analysées · Semaines 5 à 10</div>
+  </header>
+
+  <!-- PILLS -->
+  <div class="pills" id="pills"></div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="setTab(0)">Scores</button>
+    <button class="tab" onclick="setTab(1)">Régularité</button>
+    <button class="tab" onclick="setTab(2)">Tableau</button>
+  </div>
+
+  <!-- SECTION 0 : Scores -->
+  <div class="section active" id="sec0">
+    <div class="stat-grid" id="statCards"></div>
+
+    <div class="chart-card">
+      <div class="chart-title">Évolution du score de l'équipe — 14 parties</div>
+      <canvas id="chartEvolution" height="200"></canvas>
+    </div>
+
+    <div class="top-grid">
+      <div class="top-card">
+        <div class="top-card-title" style="color:var(--blue)">🥇 Top 5 — Score moyen</div>
+        <div id="topAvg"></div>
+      </div>
+      <div class="top-card">
+        <div class="top-card-title" style="color:var(--purp)">⭐ Top 5 — Score total</div>
+        <div id="topTotal"></div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-title">Score moyen par joueur (≥7 participations)</div>
+      <canvas id="chartPlayers" height="300"></canvas>
+    </div>
+  </div>
+
+  <!-- SECTION 1 : Régularité -->
+  <div class="section" id="sec1">
+    <div class="presence-grid" id="presenceGrid"></div>
+  </div>
+
+  <!-- SECTION 2 : Tableau -->
+  <div class="section" id="sec2">
+    <div class="sort-bar">
+      <span class="sort-label">Trier par :</span>
+      <button class="sort-btn active" onclick="sortTable('avg',this)">Score moyen</button>
+      <button class="sort-btn" onclick="sortTable('total',this)">Total</button>
+      <button class="sort-btn" onclick="sortTable('max',this)">Record</button>
+      <button class="sort-btn" onclick="sortTable('p',this)">Présence</button>
+    </div>
+    <div class="table-wrap">
+      <table id="mainTable">
+        <thead>
+          <tr>
+            <th>#</th><th>Joueur</th><th>Présence</th>
+            <th>Moy/partie</th><th>Total</th><th>Record</th><th>Statut</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>Guilde Bernard · Analyse générée automatiquement · 14 parties</footer>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const TOTAL = 14;
+
+const parties = [
+  {p:"P1", total:1444354, res:"?", adv:""},
+  {p:"P2", total:1087195, res:"?", adv:""},
+  {p:"P3", total:1252692, res:"?", adv:""},
+  {p:"P4", total:1624852, res:"?", adv:""},
+  {p:"P5", total:1500084, res:"?", adv:""},
+  {p:"P6", total:1647531, res:"Perdue", adv:"Taïwan"},
+  {p:"P7", total:1509061, res:"Perdue", adv:"Pologne"},
+  {p:"P8", total:1696124, res:"Perdue", adv:"Team America"},
+  {p:"P9", total:1465212, res:"Gagnée", adv:"Slaves"},
+  {p:"P10",total:1682800, res:"Gagnée", adv:"Bulgarie"},
+  {p:"P11",total:1628787, res:"Gagnée", adv:"Bulgarie"},
+  {p:"P12",total:1906764, res:"Perdue", adv:"Indonésie"},
+  {p:"P13",total:1848755, res:"Perdue", adv:"Indonésie"},
+  {p:"P14",total:1997238, res:"Gagnée", adv:"Texas Rangers"},
+];
+
+const players = [
+  {name:"Philippe Lagrafeuille", p:14,abs:0,nm:0,total:1545654,avg:110403,max:126213},
+  {name:"Jean Marc Aumond",      p:13,abs:1,nm:0,total:1355172,avg:104244,max:121693},
+  {name:"Sébastien Havet",       p:11,abs:3,nm:0,total:1132292,avg:102935,max:124098},
+  {name:"Patrice Beley",         p:14,abs:0,nm:0,total:1288929,avg:92066, max:112612},
+  {name:"Sandrine G. Maurel",    p:11,abs:3,nm:0,total:970384, avg:88216, max:105514},
+  {name:"Philippe Chevalier",    p:14,abs:0,nm:0,total:1223047,avg:87360, max:101828},
+  {name:"Ali Qashqaee",          p:11,abs:3,nm:0,total:945230, avg:85930, max:93340},
+  {name:"Tralala Patatra",       p:11,abs:3,nm:0,total:905060, avg:82278, max:108030},
+  {name:"Zakihiro",              p:13,abs:1,nm:0,total:1057550,avg:81350, max:95160},
+  {name:"minitire",              p: 9,abs:5,nm:0,total:730570, avg:81174, max:94510},
+  {name:"Pierre-Henri Petiphar", p: 8,abs:6,nm:0,total:597870, avg:74733, max:88010},
+  {name:"Gobie Di Massilia",     p:14,abs:0,nm:0,total:964481, avg:68891, max:76303},
+  {name:"Magalie Havet",         p: 5,abs:9,nm:0,total:343530, avg:68706, max:74690},
+  {name:"Erwan Le Goff",         p:14,abs:0,nm:0,total:959790, avg:68556, max:78260},
+  {name:"mrmagoo8o",             p:12,abs:2,nm:0,total:805400, avg:67116, max:77090},
+  {name:"Pascal Mirolles",       p:13,abs:1,nm:0,total:868350, avg:66796, max:77480},
+  {name:"Christophe Givanino",   p: 5,abs:9,nm:0,total:330330, avg:66066, max:70200},
+  {name:"Nicolas Romain",        p:14,abs:0,nm:0,total:910660, avg:65047, max:73970},
+  {name:"Patrick Perez",         p:14,abs:0,nm:0,total:862680, avg:61620, max:70330},
+  {name:"Ingrid Hlcp",           p:14,abs:0,nm:0,total:836020, avg:59715, max:67210},
+  {name:"Gatien Barresi",        p:11,abs:3,nm:0,total:643370, avg:58488, max:71630},
+  {name:"Yamn Alchehabi",        p: 7,abs:7,nm:0,total:384150, avg:54878, max:74360},
+  {name:"ericboboss",            p: 6,abs:8,nm:0,total:325390, avg:54231, max:60710},
+  {name:"Mathilde 231",          p:14,abs:0,nm:0,total:693220, avg:49515, max:60720},
+  {name:"Paul Pires",            p:13,abs:1,nm:0,total:613420, avg:47186, max:52910},
+  {name:"Dom Dom",               p: 7,abs:3,nm:4,total:298700, avg:42671, max:62270},
+  {name:"Bruno Zunino",          p: 8,abs:6,nm:0,total:181560, avg:22695, max:36270},
+  {name:"Isa S. Goncalves",      p: 8,abs:0,nm:6,total:177720, avg:22215, max:32630},
+  {name:"Sergio Goncalves",      p: 8,abs:0,nm:6,total:127180, avg:15897, max:33930},
+  {name:"IllogicalCall83",       p: 6,abs:1,nm:7,total:87330,  avg:14555, max:18150},
+  {name:"GrumpyWonder5",         p: 7,abs:0,nm:7,total:69730,  avg:9961,  max:13170},
+  {name:"AssassinFood42",        p: 1,abs:0,nm:13,total:56680, avg:56680, max:56680},
+];
+
+// ── HELPERS ──
+const fmt = v => v >= 1e6 ? (v/1e6).toFixed(2)+'M' : v >= 1000 ? (v/1000).toFixed(0)+'K' : v;
+const fmtFull = v => v.toLocaleString('fr-FR');
+
+function getStatus(p) {
+  if (p.nm >= 5)  return {label:'Nouveau',     color:'#a78bfa'};
+  if (p.p >= 13)  return {label:'Pilier',       color:'#4ade80'};
+  if (p.p >= 10)  return {label:'Régulier',     color:'#38bdf8'};
+  if (p.p >= 7)   return {label:'Occasionnel',  color:'#facc15'};
+  return              {label:'Rare',         color:'#f87171'};
+}
+function presColor(p) {
+  if (p >= 13) return '#4ade80';
+  if (p >= 10) return '#38bdf8';
+  if (p >= 7)  return '#facc15';
+  return '#f87171';
+}
+
+// ── PILLS ──
+const pillDefs = [
+  {label:'Piliers (13-14/14)',      count: players.filter(p=>p.p>=13&&p.nm<5).length,  color:'#4ade80'},
+  {label:'Réguliers (10-12/14)',    count: players.filter(p=>p.p>=10&&p.p<13&&p.nm<5).length, color:'#38bdf8'},
+  {label:'Occasionnels (7-9/14)',   count: players.filter(p=>p.p>=7&&p.p<10&&p.nm<5).length,  color:'#facc15'},
+  {label:'Rares (<7/14)',           count: players.filter(p=>p.p<7&&p.nm<5).length,    color:'#f87171'},
+  {label:'Nouveaux membres',        count: players.filter(p=>p.nm>=5).length,           color:'#a78bfa'},
+];
+const pillsEl = document.getElementById('pills');
+pillDefs.forEach((d,i) => {
+  pillsEl.innerHTML += `<div class="pill" style="border-color:${d.color}44;animation-delay:${i*0.06}s">
+    <div class="dot" style="background:${d.color}"></div>
+    <span style="color:#94a3b8">${d.label}</span>
+    <span class="count" style="color:${d.color}">${d.count}</span>
+  </div>`;
+});
+
+// ── STAT CARDS ──
+const statDefs = [
+  {label:'Record équipe',    value:fmt(Math.max(...parties.map(p=>p.total))), sub:'P14 vs Texas Rangers', cls:'blue'},
+  {label:'Score moyen',      value:fmt(Math.round(parties.reduce((a,p)=>a+p.total,0)/parties.length)), sub:'sur 14 parties', cls:'purp'},
+  {label:'Victoires',        value: parties.filter(p=>p.res==='Gagnée').length+'/'+parties.filter(p=>p.res!=='?').length, sub:'résultats connus', cls:'green'},
+  {label:'Progression',      value:'+38%', sub:'P1 → P14', cls:'orange'},
+];
+document.getElementById('statCards').innerHTML = statDefs.map(s => `
+  <div class="stat-card ${s.cls} animate">
+    <div class="stat-label">${s.label}</div>
+    <div class="stat-value ${s.cls}">${s.value}</div>
+    <div class="stat-sub">${s.sub}</div>
+  </div>`).join('');
+
+// ── CHART 1 : Evolution ──
+const ctx1 = document.getElementById('chartEvolution').getContext('2d');
+const dotColors = parties.map(p => p.res==='Gagnée'?'#4ade80' : p.res==='Perdue'?'#f87171' : '#facc15');
+const avg14 = parties.reduce((a,p)=>a+p.total,0)/parties.length;
+
+new Chart(ctx1, {
+  type: 'line',
+  data: {
+    labels: parties.map(p=>p.p),
+    datasets: [
+      {
+        data: parties.map(p=>p.total),
+        borderColor: '#38bdf8', borderWidth: 2.5,
+        fill: true,
+        backgroundColor: ctx => {
+          const g = ctx.chart.ctx.createLinearGradient(0,0,0,300);
+          g.addColorStop(0,'rgba(56,189,248,0.18)');
+          g.addColorStop(1,'rgba(56,189,248,0)');
+          return g;
+        },
+        tension: 0.35, pointRadius: 6,
+        pointBackgroundColor: dotColors,
+        pointBorderColor: '#04080f', pointBorderWidth: 2,
+        pointHoverRadius: 9,
+      },
+      {
+        data: Array(parties.length).fill(avg14),
+        borderColor: '#fb923c', borderWidth: 1,
+        borderDash: [6,4], pointRadius: 0, fill: false,
+        label: 'Moyenne',
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0c1525', borderColor: '#0e2040', borderWidth: 1,
+        titleColor: '#e2e8f0', bodyColor: '#94a3b8',
+        callbacks: {
+          title: items => {
+            const i = items[0].dataIndex;
+            return parties[i].p + (parties[i].adv ? ' vs '+parties[i].adv : '');
+          },
+          label: items => {
+            const i = items.dataIndex;
+            const d = parties[i];
+            const lines = ['Score : '+fmtFull(d.total)];
+            if (d.res !== '?') lines.push('Résultat : '+d.res);
+            return lines;
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { color: '#0e2040' }, ticks: { color: '#475569', font: { family: 'Share Tech Mono', size: 11 } } },
+      y: {
+        grid: { color: '#0e2040' },
+        ticks: { color: '#475569', font: { family: 'Share Tech Mono', size: 10 }, callback: v => fmt(v) },
+        min: 800000
+      }
+    }
+  }
+});
+
+// ── TOP 5 CARDS ──
+function renderTopList(elId, sorted, key, gradient) {
+  const max = sorted[0][key];
+  const ranks = ['🥇','🥈','🥉','4','5'];
+  document.getElementById(elId).innerHTML = sorted.slice(0,5).map((p,i) => `
+    <div class="top-row">
+      <div class="top-rank" style="color:${['#ffd700','#c0c0c0','#cd7f32','#94a3b8','#64748b'][i]}">${ranks[i]}</div>
+      <div class="top-info">
+        <div class="top-name">${p.name}</div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:${(p[key]/max*100).toFixed(1)}%;background:${gradient}"></div></div>
+      </div>
+      <div class="top-val" style="color:${gradient.split(',')[0].replace('linear-gradient(90deg,','')}">${fmtFull(p[key])}</div>
+    </div>`).join('');
+}
+const byAvg = [...players].sort((a,b)=>b.avg-a.avg);
+const byTotal = [...players].sort((a,b)=>b.total-a.total);
+renderTopList('topAvg', byAvg, 'avg', 'linear-gradient(90deg,#38bdf8,#a78bfa)');
+renderTopList('topTotal', byTotal, 'total', 'linear-gradient(90deg,#a78bfa,#ec4899)');
+
+// ── CHART 2 : Players bar ──
+const regularPlayers = players.filter(p=>p.p>=7&&p.nm<5).sort((a,b)=>b.avg-a.avg);
+const ctx2 = document.getElementById('chartPlayers').getContext('2d');
+new Chart(ctx2, {
+  type: 'bar',
+  data: {
+    labels: regularPlayers.map(p => p.name.split(' ')[0]),
+    datasets: [{
+      data: regularPlayers.map(p=>p.avg),
+      backgroundColor: regularPlayers.map((p,i)=>`hsla(${200-i*4},75%,${58-i*1.2}%,0.85)`),
+      borderRadius: 5, borderSkipped: false,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0c1525', borderColor: '#0e2040', borderWidth: 1,
+        titleColor: '#e2e8f0', bodyColor: '#94a3b8',
+        callbacks: {
+          title: items => regularPlayers[items[0].dataIndex].name,
+          label: items => {
+            const p = regularPlayers[items.dataIndex];
+            return [`Moy : ${fmtFull(p.avg)}`, `Présence : ${p.p}/${TOTAL}`, `Total : ${fmt(p.total)}`];
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: '#475569', font: { family: 'Share Tech Mono', size: 10 }, maxRotation: 45 } },
+      y: { grid: { color: '#0e2040' }, ticks: { color: '#475569', font: { family: 'Share Tech Mono', size: 10 }, callback: v => fmt(v) } }
+    }
+  }
+});
+
+// ── PRESENCE GRID ──
+const grid = document.getElementById('presenceGrid');
+const sortedByPresence = [...players].sort((a,b)=>b.p-a.p);
+sortedByPresence.forEach((pl,idx) => {
+  const st = getStatus(pl);
+  const pc = presColor(pl.p);
+  const bars = Array.from({length:TOTAL}).map((_,j) => {
+    let c = j < pl.p ? pc : (pl.nm>5 ? '#1e1040' : '#0e2040');
+    return `<div class="pc-bar" style="background:${c}"></div>`;
+  }).join('');
+  grid.innerHTML += `
+    <div class="presence-card" style="border-color:${pc}22;animation-delay:${idx*0.025}s">
+      <div class="presence-bg" style="background:${pc}"></div>
+      <div class="pc-header">
+        <div class="pc-name">${pl.name}</div>
+        <div class="badge" style="color:${st.color};border-color:${st.color}55;background:${st.color}15">${st.label}</div>
+      </div>
+      <div class="pc-bars">${bars}</div>
+      <div class="pc-footer">
+        <span style="color:${pc};font-weight:700">${pl.p}/${TOTAL} parties</span>
+        ${pl.abs>0?`<span style="color:#64748b">${pl.abs} abs.</span>`:''}
+        ${pl.nm>0?`<span style="color:#a78bfa">${pl.nm} avant</span>`:''}
+        <span style="color:#94a3b8">${fmt(pl.avg)}/moy</span>
+      </div>
+    </div>`;
+});
+
+// ── TABLE ──
+let currentSort = 'avg';
+function sortTable(key, btn) {
+  currentSort = key;
+  document.querySelectorAll('.sort-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTable();
+}
+function renderTable() {
+  const sorted = [...players].sort((a,b)=>b[currentSort]-a[currentSort]);
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = sorted.map((pl,i) => {
+    const st = getStatus(pl);
+    const pc = presColor(pl.p);
+    return `<tr>
+      <td class="td-mono" style="color:#334155">${i+1}</td>
+      <td>${pl.name}</td>
+      <td class="td-mono"><span style="color:${pc};font-weight:700">${pl.p}</span><span style="color:#334155">/${TOTAL}</span></td>
+      <td class="td-mono" style="color:#38bdf8;font-weight:700">${fmtFull(pl.avg)}</td>
+      <td class="td-mono" style="color:#94a3b8">${fmt(pl.total)}</td>
+      <td class="td-mono" style="color:#a78bfa">${fmtFull(pl.max)}</td>
+      <td><span style="background:${st.color}20;border:1px solid ${st.color}55;border-radius:5px;padding:2px 8px;color:${st.color};font-family:var(--font-mono);font-size:9px">${st.label}</span></td>
+    </tr>`;
+  }).join('');
+}
+renderTable();
+
+// ── TABS ──
+function setTab(i) {
+  document.querySelectorAll('.section').forEach((s,j) => s.classList.toggle('active', i===j));
+  document.querySelectorAll('.tab').forEach((t,j) => t.classList.toggle('active', i===j));
+}
+</script>
+</body>
+</html>
